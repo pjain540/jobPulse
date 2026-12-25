@@ -2,6 +2,12 @@ import React, { useEffect, useState, useCallback } from 'react';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+function getEmailError(val, required = false) {
+  const trimmed = String(val || '').trim();
+  if (!trimmed) return required ? 'Email is required' : '';
+  return EMAIL_REGEX.test(trimmed) ? '' : 'Enter a valid email (e.g. name@example.com)';
+}
+
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('jobpulse_token') || '');
   const [user, setUser] = useState(() => {
@@ -15,6 +21,10 @@ export default function App() {
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
   const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
   const [authError, setAuthError] = useState('');
+  const [authEmailError, setAuthEmailError] = useState('');
+  const [digestEmailError, setDigestEmailError] = useState('');
+  const [profileEmailError, setProfileEmailError] = useState('');
+  const [accountEmailError, setAccountEmailError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [theme, setTheme] = useState(() => localStorage.getItem('jobpulse_theme') || 'dark');
 
@@ -491,10 +501,16 @@ export default function App() {
               <input
                 type="email"
                 required
+                className={authEmailError ? 'input-invalid' : ''}
                 placeholder="you@example.com"
                 value={authForm.email}
-                onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setAuthForm({ ...authForm, email: val });
+                  setAuthEmailError(getEmailError(val, true));
+                }}
               />
+              {authEmailError && <span className="field-error">{authEmailError}</span>}
             </div>
             <div className="field" style={{ marginBottom: 18 }}>
               <label>Password</label>
@@ -686,24 +702,35 @@ export default function App() {
             </button>
           </div>
           <div className="action-group">
-            <div className="input-wrap grow">
-              <input
-                type="email"
-                placeholder="Gmail recipient (optional)"
-                value={emailTo}
-                onChange={(e) => setEmailTo(e.target.value)}
-              />
-              {emailTo && (
-                <button
-                  type="button"
-                  className="input-clear-btn"
-                  onClick={() => setEmailTo('')}
-                  title="Clear email"
-                  aria-label="Clear email"
-                >
-                  ✕
-                </button>
-              )}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="input-wrap grow">
+                <input
+                  type="email"
+                  className={digestEmailError ? 'input-invalid' : ''}
+                  placeholder="Gmail recipient (optional)"
+                  value={emailTo}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEmailTo(val);
+                    setDigestEmailError(getEmailError(val, false));
+                  }}
+                />
+                {emailTo && (
+                  <button
+                    type="button"
+                    className="input-clear-btn"
+                    onClick={() => {
+                      setEmailTo('');
+                      setDigestEmailError('');
+                    }}
+                    title="Clear email"
+                    aria-label="Clear email"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              {digestEmailError && <div className="field-error">{digestEmailError}</div>}
             </div>
             <button type="button" className="secondary" onClick={handleEmailDigest}>
               📧 Email Digest
@@ -1109,10 +1136,16 @@ export default function App() {
                 <label>Email (for signature)</label>
                 <input
                   type="email"
+                  className={profileEmailError ? 'input-invalid' : ''}
                   placeholder="you@example.com"
                   value={profileForm.email}
-                  onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setProfileForm({ ...profileForm, email: val });
+                    setProfileEmailError(getEmailError(val, false));
+                  }}
                 />
+                {profileEmailError && <span className="field-error">{profileEmailError}</span>}
               </div>
               <div className="field">
                 <label>Years of Experience</label>
@@ -1332,9 +1365,15 @@ export default function App() {
                 <input
                   type="email"
                   required
+                  className={accountEmailError ? 'input-invalid' : ''}
                   value={accountForm.email}
-                  onChange={(e) => setAccountForm({ ...accountForm, email: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAccountForm({ ...accountForm, email: val });
+                    setAccountEmailError(getEmailError(val, true));
+                  }}
                 />
+                {accountEmailError && <span className="field-error">{accountEmailError}</span>}
               </div>
               <div className="field" style={{ marginBottom: 18 }}>
                 <label>New Password (optional)</label>

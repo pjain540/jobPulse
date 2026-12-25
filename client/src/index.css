@@ -339,6 +339,21 @@ select:focus {
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
 }
 
+input.input-invalid {
+  border-color: var(--danger);
+}
+
+input.input-invalid:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
+.field-error {
+  color: #f87171;
+  font-size: 0.76rem;
+  margin-top: 4px;
+}
+
 .grow {
   flex: 1;
   min-width: 230px;
