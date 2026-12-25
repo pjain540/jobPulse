@@ -43,6 +43,11 @@ function formatJobsMessage(keyword, result) {
 }
 
 function startTelegramBot() {
+  if (process.env.ENABLE_TELEGRAM_BOT === 'false') {
+    console.log('[Telegram] Bot polling disabled (ENABLE_TELEGRAM_BOT=false).');
+    return null;
+  }
+
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) {
     console.log('[Telegram] TELEGRAM_BOT_TOKEN not set — bot polling disabled.');
@@ -51,6 +56,24 @@ function startTelegramBot() {
 
   bot = new TelegramBot(token, { polling: true });
   console.log('[Telegram] Bot polling started');
+
+  bot.on('polling_error', (err) => {
+    if (String(err?.message || '').includes('409 Conflict')) {
+      console.warn(
+        '[Telegram] 409 Conflict: Another instance (e.g. Render or another terminal) is already polling this token. Stopping local polling to avoid conflict.'
+      );
+      bot.stopPolling().catch(() => {});
+      bot = null;
+    } else {
+      console.error('[Telegram] Polling error:', err.message);
+    }
+  });
+
+  const stopPolling = () => {
+    if (bot) bot.stopPolling().catch(() => {});
+  };
+  process.once('SIGINT', stopPolling);
+  process.once('SIGTERM', stopPolling);
 
   const helpText =
     `🤖 *MERN Job Scraper Assistant*\n\n` +
