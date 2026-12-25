@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { findTopMatchesInMemory } = require('../services/aiMatcher');
 
 const router = express.Router();
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 router.use(requireAuth);
 
@@ -21,6 +22,9 @@ router.get('/', async (req, res) => {
 router.post('/check', async (req, res) => {
   try {
     const { name, email, skills, yearsExperience, resumeSummary } = req.body || {};
+    if (email && String(email).trim() && !EMAIL_REGEX.test(String(email).trim())) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
 
     const cleanSkills = Array.isArray(skills)
       ? skills.map((s) => String(s).trim()).filter(Boolean)

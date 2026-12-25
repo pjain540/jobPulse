@@ -3,6 +3,7 @@ const User = require('../models/User');
 const { hashPassword, verifyPassword, signToken, requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
@@ -16,6 +17,9 @@ router.post('/register', async (req, res) => {
     }
 
     const cleanEmail = String(email).trim().toLowerCase();
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
     const existing = await User.findOne({ email: cleanEmail });
     if (existing) {
       return res.status(409).json({ error: 'An account with this email already exists' });
@@ -46,6 +50,9 @@ router.post('/login', async (req, res) => {
     }
 
     const cleanEmail = String(email).trim().toLowerCase();
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
     const user = await User.findOne({ email: cleanEmail });
     if (!user || !verifyPassword(String(password), user.passwordHash)) {
       return res.status(401).json({ error: 'Invalid email or password' });
@@ -78,6 +85,9 @@ router.put('/me', requireAuth, async (req, res) => {
 
     if (email && String(email).trim()) {
       const cleanEmail = String(email).trim().toLowerCase();
+      if (!EMAIL_REGEX.test(cleanEmail)) {
+        return res.status(400).json({ error: 'Please enter a valid email address' });
+      }
       if (cleanEmail !== req.user.email) {
         const exists = await User.findOne({ email: cleanEmail, _id: { $ne: req.user._id } });
         if (exists) {

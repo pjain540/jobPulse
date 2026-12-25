@@ -10,6 +10,7 @@ const { sendJobDigestEmail } = require('../services/mailer');
 const { generateCoverLetter } = require('../services/aiMatcher');
 
 const router = express.Router();
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 router.use(requireAuth);
 
@@ -159,6 +160,9 @@ router.get('/export', async (req, res) => {
 router.post('/email', async (req, res) => {
   try {
     const { to, keyword, status } = req.body;
+    if (to && String(to).trim() && !EMAIL_REGEX.test(String(to).trim())) {
+      return res.status(400).json({ error: 'Please enter a valid recipient email address' });
+    }
     const { filtered } = await getUserJobsWithState(req.user._id, { keyword, status });
     const jobs = filtered.slice(0, 30);
 

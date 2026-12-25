@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('jobpulse_token') || '');
   const [user, setUser] = useState(() => {
@@ -201,6 +203,10 @@ export default function App() {
   async function handleAuthSubmit(e) {
     e.preventDefault();
     setAuthError('');
+    if (!EMAIL_REGEX.test(authForm.email.trim())) {
+      setAuthError('Please enter a valid email address (e.g. name@example.com)');
+      return;
+    }
     setAuthLoading(true);
     try {
       const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
@@ -265,6 +271,10 @@ export default function App() {
 
   async function handleEmailDigest() {
     setNotice(null);
+    if (emailTo.trim() && !EMAIL_REGEX.test(emailTo.trim())) {
+      setNotice({ type: 'error', text: 'Please enter a valid recipient email address' });
+      return;
+    }
     try {
       const res = await authFetch('/api/jobs/email', {
         method: 'POST',
@@ -306,6 +316,10 @@ export default function App() {
 
   async function handleUpdateAccount(e) {
     e.preventDefault();
+    if (!EMAIL_REGEX.test(accountForm.email.trim())) {
+      setNotice({ type: 'error', text: 'Please enter a valid email address' });
+      return;
+    }
     setSavingAccount(true);
     try {
       const payload = { name: accountForm.name, email: accountForm.email };
@@ -353,6 +367,10 @@ export default function App() {
 
   async function handleSaveProfile(e) {
     e.preventDefault();
+    if (profileForm.email.trim() && !EMAIL_REGEX.test(profileForm.email.trim())) {
+      setNotice({ type: 'error', text: 'Please enter a valid email address' });
+      return;
+    }
     setSavingProfile(true);
     setNotice(null);
     try {
