@@ -23,7 +23,7 @@ export default function App() {
   const [runs, setRuns] = useState([]);
 
   const [tab, setTab] = useState('jobs');
-  const [scrapeKeyword, setScrapeKeyword] = useState('react');
+  const [scrapeKeyword, setScrapeKeyword] = useState('');
   const [emailTo, setEmailTo] = useState('');
   const [scraping, setScraping] = useState(false);
   const [notice, setNotice] = useState(null);
