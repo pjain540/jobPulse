@@ -48,14 +48,17 @@ async function getUserJobsWithState(userId, query) {
   const stateMap = new Map(userStates.map((s) => [String(s.jobId), s]));
 
   // Merge user-specific status, matchScore, skills, drafts, and hidden flag
+  const wantHidden = status === 'hidden';
   const mergedAll = [];
   for (const job of allJobs) {
     const st = stateMap.get(String(job._id));
-    if (st?.hidden) continue;
+    const isHidden = Boolean(st?.hidden);
+    if (wantHidden ? !isHidden : isHidden) continue;
 
     mergedAll.push({
       ...job,
       status: st?.status || 'new',
+      hidden: isHidden,
       matchScore: st?.matchScore ?? null,
       matchedSkills: st?.matchedSkills || [],
       missingSkills: st?.missingSkills || [],
@@ -65,7 +68,7 @@ async function getUserJobsWithState(userId, query) {
   }
 
   const filtered =
-    status && status !== 'all'
+    status && status !== 'all' && status !== 'hidden'
       ? mergedAll.filter((j) => j.status === status)
       : mergedAll;
 
@@ -109,7 +112,7 @@ router.get('/', async (req, res) => {
         totalFiltered,
         totalPages,
       },
-      stats: { total, new: newCount, saved: savedCount, applied: appliedCount },
+      stats: { total, new: newCount, saved: savedCount, applied: appliedCount, hidden: hiddenCount },
       availableSources: AVAILABLE_SOURCES,
     });
   } catch (err) {
@@ -184,22 +187,22 @@ router.get('/runs', async (req, res) => {
   }
 });
 
-// POST /api/jobs/:id/coverletter - generate tailored cover letter or cold email for this user
+// POST /api/jobs/:id/coverletter - generate tailored cover letter or cold email (on-demand)
 router.post('/:id/coverletter', async (req, res) => {
   try {
     const job = await Job.findById(req.params.id).lean();
     if (!job) return res.status(404).json({ error: 'Job not found' });
 
-    const profile = await Profile.findOne({ userId: req.user._id }).lean();
-    const { type = 'cover_letter' } = req.body || {};
-    const result = await generateCoverLetter(job, profile, type, req.user._id);
+    const { type = 'cover_letter', profile: bodyProfile, persist = false } = req.body || {};
+    const profile = bodyProfile || (await Profile.findOne({ userId: req.user._id }).lean());
+    const result = await generateCoverLetter(job, profile, type, req.user._id, Boolean(persist));
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// PATCH /api/jobs/:id - update per-user job status
+// PATCH /api/jobs/:id - update per-user job status (only store non-default states)
 router.patch('/:id', async (req, res) => {
   try {
     const { status } = req.body;
@@ -209,12 +212,35 @@ router.patch('/:id', async (req, res) => {
     const job = await Job.findById(req.params.id).lean();
     if (!job) return res.status(404).json({ error: 'Job not found' });
 
+    if (status === 'new') {
+      await UserJobState.findOneAndDelete({ userId: req.user._id, jobId: req.params.id });
+      return res.json({ ...job, status: 'new' });
+    }
+
     const state = await UserJobState.findOneAndUpdate(
       { userId: req.user._id, jobId: req.params.id },
       { $set: { status, hidden: false } },
       { upsert: true, new: true }
     );
     res.json({ ...job, status: state.status });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/jobs/:id/restore - unhide a previously hidden job for this user
+router.post('/:id/restore', async (req, res) => {
+  try {
+    const existing = await UserJobState.findOne({ userId: req.user._id, jobId: req.params.id });
+    if (existing) {
+      if (existing.status === 'new') {
+        await UserJobState.deleteOne({ _id: existing._id });
+      } else {
+        existing.hidden = false;
+        await existing.save();
+      }
+    }
+    res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

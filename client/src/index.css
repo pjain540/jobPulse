@@ -3,6 +3,9 @@
   --surface: rgba(17, 24, 39, 0.85);
   --surface-solid: #111827;
   --surface-elevated: #192234;
+  --input-bg: rgba(8, 12, 20, 0.85);
+  --card-hover: rgba(23, 32, 50, 0.92);
+  --tag-bg: rgba(8, 12, 20, 0.75);
   --border: rgba(255, 255, 255, 0.08);
   --border-hover: rgba(99, 102, 241, 0.4);
   --text: #f8fafc;
@@ -17,6 +20,78 @@
   --radius-lg: 14px;
   --radius-md: 10px;
   --radius-sm: 8px;
+}
+
+[data-theme='light'] {
+  --bg: #f1f5f9;
+  --surface: rgba(255, 255, 255, 0.92);
+  --surface-solid: #ffffff;
+  --surface-elevated: #e2e8f0;
+  --input-bg: #ffffff;
+  --card-hover: #ffffff;
+  --tag-bg: #f1f5f9;
+  --border: rgba(15, 23, 42, 0.11);
+  --border-hover: rgba(59, 130, 246, 0.45);
+  --text: #0f172a;
+  --text-secondary: #334155;
+  --muted: #64748b;
+}
+
+[data-theme='light'] body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -15%, rgba(59, 130, 246, 0.12), transparent),
+    radial-gradient(ellipse 50% 40% at 90% 10%, rgba(99, 102, 241, 0.08), transparent);
+}
+
+[data-theme='light'] .job-title {
+  color: #0f172a;
+}
+
+[data-theme='light'] .job-title:hover {
+  color: #2563eb;
+}
+
+[data-theme='light'] .company-avatar {
+  color: #2563eb;
+}
+
+[data-theme='light'] .badge.mode-remote,
+[data-theme='light'] .badge.match-high {
+  color: #047857;
+}
+
+[data-theme='light'] .badge.mode-hybrid,
+[data-theme='light'] .badge.match-mid {
+  color: #b45309;
+}
+
+[data-theme='light'] .badge.mode-onsite {
+  color: #6d28d9;
+}
+
+[data-theme='light'] .badge.exp,
+[data-theme='light'] .badge.match-low {
+  color: #1d4ed8;
+}
+
+[data-theme='light'] .tag.missing {
+  color: #b91c1c;
+}
+
+[data-theme='light'] button.danger {
+  color: #dc2626;
+}
+
+[data-theme='light'] .banner {
+  color: #1e40af;
+}
+
+[data-theme='light'] .banner.error {
+  color: #b91c1c;
+}
+
+[data-theme='light'] .stat-card {
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
 }
 
 * {
@@ -243,7 +318,7 @@ body {
 
 input,
 select {
-  background: rgba(8, 12, 20, 0.85);
+  background: var(--input-bg);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -456,7 +531,7 @@ button.danger:hover:not(:disabled) {
 .job-card:hover {
   transform: translateY(-1px);
   border-color: var(--border-hover);
-  background: rgba(23, 32, 50, 0.92);
+  background: var(--card-hover);
 }
 
 .job-left {
@@ -569,7 +644,7 @@ button.danger:hover:not(:disabled) {
 }
 
 .tag {
-  background: rgba(8, 12, 20, 0.75);
+  background: var(--tag-bg);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 2px 8px;
@@ -766,7 +841,7 @@ tbody tr:hover {
 }
 
 textarea {
-  background: rgba(8, 12, 20, 0.85);
+  background: var(--input-bg);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

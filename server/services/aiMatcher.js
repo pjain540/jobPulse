@@ -147,8 +147,9 @@ async function scoreAndUpdateAllJobs(profile, userId = null) {
 /**
  * Generates a tailored cover letter or cold email for a job.
  * Uses Gemini API if GEMINI_API_KEY is configured, otherwise uses a smart template.
+ * Set persist=false to return the draft in memory without saving to MongoDB.
  */
-async function generateCoverLetter(job, profile, type = 'cover_letter', userId = null) {
+async function generateCoverLetter(job, profile, type = 'cover_letter', userId = null, persist = true) {
   const candidateName = profile?.name || 'Candidate';
   const candidateSkills = (profile?.skills || []).join(', ') || 'full-stack development';
   const summary = profile?.resumeSummary || `${profile?.yearsExperience ?? 2}+ years of software engineering experience`;
@@ -182,15 +183,17 @@ Keep it specific, confident, and free of generic fluff.`;
 
       const aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
       if (aiText) {
-        const updateField = isColdEmail ? { coldEmail: aiText } : { coverLetter: aiText };
-        if (userId) {
-          await UserJobState.findOneAndUpdate(
-            { userId, jobId: job._id },
-            { $set: updateField, $setOnInsert: { status: 'new', hidden: false } },
-            { upsert: true }
-          );
-        } else {
-          await Job.findByIdAndUpdate(job._id, updateField);
+        if (persist) {
+          const updateField = isColdEmail ? { coldEmail: aiText } : { coverLetter: aiText };
+          if (userId) {
+            await UserJobState.findOneAndUpdate(
+              { userId, jobId: job._id },
+              { $set: updateField, $setOnInsert: { status: 'new', hidden: false } },
+              { upsert: true }
+            );
+          } else {
+            await Job.findByIdAndUpdate(job._id, updateField);
+          }
         }
         return { coverLetter: aiText, usedAI: true };
       }
@@ -224,17 +227,60 @@ Thank you for your time and consideration. I would welcome the chance to discuss
 Sincerely,
 ${candidateName}${profile?.email ? `\n${profile.email}` : ''}`;
 
-  const updateField = isColdEmail ? { coldEmail: draft } : { coverLetter: draft };
-  if (userId) {
-    await UserJobState.findOneAndUpdate(
-      { userId, jobId: job._id },
-      { $set: updateField, $setOnInsert: { status: 'new', hidden: false } },
-      { upsert: true }
-    );
-  } else {
-    await Job.findByIdAndUpdate(job._id, updateField);
+  if (persist) {
+    const updateField = isColdEmail ? { coldEmail: draft } : { coverLetter: draft };
+    if (userId) {
+      await UserJobState.findOneAndUpdate(
+        { userId, jobId: job._id },
+        { $set: updateField, $setOnInsert: { status: 'new', hidden: false } },
+        { upsert: true }
+      );
+    } else {
+      await Job.findByIdAndUpdate(job._id, updateField);
+    }
   }
   return { coverLetter: draft, usedAI: false };
+}
+
+/**
+ * Scores all non-hidden jobs in memory against the provided profile (without saving to DB)
+ * and returns the top N matches with tailored cover letter and cold email drafts.
+ */
+async function findTopMatchesInMemory(profile, limit = 5, userId = null) {
+  if (!profile || (!profile.skills?.length && !profile.resumeSummary)) return [];
+
+  const [allJobs, hiddenStates] = await Promise.all([
+    Job.find({}).sort({ scrapedAt: -1 }).lean(),
+    userId ? UserJobState.find({ userId, hidden: true }, { jobId: 1 }).lean() : Promise.resolve([]),
+  ]);
+
+  const hiddenIds = new Set(hiddenStates.map((s) => String(s.jobId)));
+
+  const scored = allJobs
+    .filter((j) => !hiddenIds.has(String(j._id)))
+    .map((job) => {
+      const match = scoreJobAgainstProfile(job, profile);
+      return { ...job, ...match };
+    })
+    .filter((j) => j.matchScore !== null)
+    .sort((a, b) => b.matchScore - a.matchScore)
+    .slice(0, limit);
+
+  const enriched = await Promise.all(
+    scored.map(async (job) => {
+      const [clRes, ceRes] = await Promise.all([
+        generateCoverLetter(job, profile, 'cover_letter', null, false),
+        generateCoverLetter(job, profile, 'cold_email', null, false),
+      ]);
+      return {
+        ...job,
+        coverLetter: clRes.coverLetter,
+        coldEmail: ceRes.coverLetter,
+      };
+    })
+  );
+
+  return enriched;
 }
 
 /**
@@ -312,4 +358,5 @@ module.exports = {
   scoreAndUpdateAllJobs,
   generateCoverLetter,
   getTopMatchedJobsWithDrafts,
+  findTopMatchesInMemory,
 };

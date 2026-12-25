@@ -1,7 +1,6 @@
 const Job = require('../models/Job');
 const ScrapeRun = require('../models/ScrapeRun');
 const Profile = require('../models/Profile');
-const UserJobState = require('../models/UserJobState');
 const { scoreJobAgainstProfile } = require('../services/aiMatcher');
 const scrapeRemoteOK = require('./remoteok');
 const scrapeRemotive = require('./remotive');
@@ -92,27 +91,6 @@ async function runJobScrape({
       newJobs = await Job.insertMany(toInsert, { ordered: false }).catch((err) => {
         return err.insertedDocs || [];
       });
-    }
-
-    // If userId is provided, ensure UserJobState exists for all matched jobs without duplicating Job
-    if (userId) {
-      const allDocs = [...existing, ...newJobs];
-      const stateOps = allDocs.map((doc) => {
-        const match = scoreJobAgainstProfile(doc, profile);
-        return {
-          updateOne: {
-            filter: { userId, jobId: doc._id },
-            update: {
-              $set: match,
-              $setOnInsert: { status: 'new', hidden: false },
-            },
-            upsert: true,
-          },
-        };
-      });
-      if (stateOps.length > 0) {
-        await UserJobState.bulkWrite(stateOps);
-      }
     }
   }
 

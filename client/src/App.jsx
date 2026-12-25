@@ -14,6 +14,7 @@ export default function App() {
   const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [theme, setTheme] = useState(() => localStorage.getItem('jobpulse_theme') || 'dark');
 
   const [health, setHealth] = useState(null);
   const [jobs, setJobs] = useState([]);
@@ -58,6 +59,11 @@ export default function App() {
 
   // Cover letter modal state
   const [draftModal, setDraftModal] = useState(null); // { job, type, text, loading, copied }
+
+  // Account Profile modal state
+  const [accountModal, setAccountModal] = useState(false);
+  const [accountForm, setAccountForm] = useState({ name: '', email: '', password: '' });
+  const [savingAccount, setSavingAccount] = useState(false);
 
   const handleLogout = useCallback(() => {
     localStorage.removeItem('jobpulse_token');
@@ -182,6 +188,11 @@ export default function App() {
   }, [token, loadHealth, loadJobs, loadWatchlists, loadRuns, loadProfile]);
 
   useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('jobpulse_theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
     if (!notice) return undefined;
     const timer = setTimeout(() => setNotice(null), 5000);
     return () => clearTimeout(timer);
@@ -288,6 +299,35 @@ export default function App() {
     loadJobs();
   }
 
+  async function handleRestoreJob(id) {
+    await authFetch(`/api/jobs/${id}/restore`, { method: 'POST' });
+    loadJobs();
+  }
+
+  async function handleUpdateAccount(e) {
+    e.preventDefault();
+    setSavingAccount(true);
+    try {
+      const payload = { name: accountForm.name, email: accountForm.email };
+      if (accountForm.password.trim()) payload.password = accountForm.password;
+      const res = await authFetch('/api/auth/me', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update account');
+      localStorage.setItem('jobpulse_user', JSON.stringify(data.user));
+      setUser(data.user);
+      setAccountModal(false);
+      setNotice({ type: 'info', text: 'Account profile updated!' });
+    } catch (err) {
+      setNotice({ type: 'error', text: err.message });
+    } finally {
+      setSavingAccount(false);
+    }
+  }
+
   async function handleAddWatchlist(e) {
     e.preventDefault();
     if (!watchKeyword.trim()) return;
@@ -316,21 +356,18 @@ export default function App() {
     setSavingProfile(true);
     setNotice(null);
     try {
-      const res = await authFetch('/api/profile', {
-        method: 'PUT',
+      const res = await authFetch('/api/profile/check', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(profileForm),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to save profile');
+      if (!res.ok) throw new Error(data.error || 'Failed to check matches');
       setTopMatches(data.topMatches || []);
       setNotice({
         type: 'info',
-        text: `Resume profile saved! Scored ${data.rescoredCount} job(s) and prepared top ${
-          (data.topMatches || []).length
-        } matches with tailored drafts.`,
+        text: `Checked your skills and found top ${(data.topMatches || []).length} matched job(s)!`,
       });
-      await loadJobs();
     } catch (err) {
       setNotice({ type: 'error', text: err.message });
     } finally {
@@ -341,10 +378,18 @@ export default function App() {
   async function handleOpenDraft(job, type = 'cover_letter') {
     setDraftModal({ job, type, text: job.coverLetter || '', loading: true, copied: false });
     try {
+      const cleanSkills = String(profileForm.skills || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       const res = await authFetch(`/api/jobs/${job._id}/coverletter`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type }),
+        body: JSON.stringify({
+          type,
+          persist: false,
+          profile: { ...profileForm, skills: cleanSkills },
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to generate draft');
@@ -367,12 +412,22 @@ export default function App() {
     return (
       <div className="auth-shell">
         <div className="auth-card">
-          <div className="auth-header">
-            <div className="brand-icon">⚡</div>
-            <div>
-              <h1>JobPulse AI</h1>
-              <p>Sign in to access your personal jobs, saved status &amp; AI drafts</p>
+          <div className="auth-header" style={{ justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div className="brand-icon">⚡</div>
+              <div>
+                <h1>JobPulse AI</h1>
+                <p>Sign in to access your personal jobs, saved status &amp; AI drafts</p>
+              </div>
             </div>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              title="Toggle Light / Dark theme"
+            >
+              {theme === 'dark' ? '☀️' : '🌙'}
+            </button>
           </div>
 
           <div className="tabs" style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
@@ -485,6 +540,14 @@ export default function App() {
         <div className="header-actions">
           <button
             type="button"
+            className="secondary"
+            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            title="Switch Light / Dark theme"
+          >
+            {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+          </button>
+          <button
+            type="button"
             className="secondary refresh-btn"
             onClick={() => window.location.reload()}
             title="Reload whole page"
@@ -492,7 +555,17 @@ export default function App() {
             <span className="refresh-icon">↻</span>
             <span>Refresh</span>
           </button>
-          <span className="pill">👤 {user?.name || 'User'}</span>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setAccountForm({ name: user?.name || '', email: user?.email || '', password: '' });
+              setAccountModal(true);
+            }}
+            title="Edit account profile"
+          >
+            👤 {user?.name || 'Profile'}
+          </button>
           <button type="button" className="danger" onClick={handleLogout} title="Sign out">
             Logout
           </button>
@@ -722,6 +795,7 @@ export default function App() {
                 <option value="saved">Saved</option>
                 <option value="applied">Applied</option>
                 <option value="ignored">Ignored</option>
+                <option value="hidden">Hidden ({stats.hidden ?? 0})</option>
               </select>
               <select
                 value={workModeFilter}
@@ -807,14 +881,25 @@ export default function App() {
                       <option value="applied">Applied</option>
                       <option value="ignored">Ignored</option>
                     </select>
-                    <button
-                      type="button"
-                      className="danger"
-                      onClick={() => handleDeleteJob(job._id)}
-                      title="Delete job"
-                    >
-                      ✕
-                    </button>
+                    {job.hidden || statusFilter === 'hidden' ? (
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => handleRestoreJob(job._id)}
+                        title="Restore job to listings"
+                      >
+                        ↩ Restore
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => handleDeleteJob(job._id)}
+                        title="Hide job"
+                      >
+                        ✕
+                      </button>
+                    )}
                   </div>
                 </div>
               ))
@@ -842,7 +927,10 @@ export default function App() {
                 type="button"
                 className="secondary"
                 disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => {
+                  setPage((p) => Math.max(1, p - 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
               >
                 ← Prev
               </button>
@@ -850,7 +938,10 @@ export default function App() {
                 type="button"
                 className="secondary"
                 disabled={page >= pagination.totalPages}
-                onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                onClick={() => {
+                  setPage((p) => Math.min(pagination.totalPages, p + 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
               >
                 Next →
               </button>
@@ -1036,7 +1127,7 @@ export default function App() {
               />
             </div>
             <button type="submit" disabled={savingProfile}>
-              {savingProfile ? 'Scoring Jobs...' : '✨ Save Profile & Find Top 5 Matches'}
+              {savingProfile ? 'Checking Matches...' : '✨ Check Top 5 Matches'}
             </button>
           </form>
 
@@ -1191,6 +1282,65 @@ export default function App() {
                 {draftModal.copied ? '✓ Copied!' : '📋 Copy Draft'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {accountModal && (
+        <div className="modal-backdrop" onClick={() => setAccountModal(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+            <div className="modal-header">
+              <div>
+                <h3>Account Profile</h3>
+                <p>Update your name, email, or password</p>
+              </div>
+              <button type="button" className="danger" onClick={() => setAccountModal(false)}>
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateAccount}>
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label>Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={accountForm.name}
+                  onChange={(e) => setAccountForm({ ...accountForm, name: e.target.value })}
+                />
+              </div>
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label>Email</label>
+                <input
+                  type="email"
+                  required
+                  value={accountForm.email}
+                  onChange={(e) => setAccountForm({ ...accountForm, email: e.target.value })}
+                />
+              </div>
+              <div className="field" style={{ marginBottom: 18 }}>
+                <label>New Password (optional)</label>
+                <input
+                  type="password"
+                  minLength={6}
+                  placeholder="Leave blank to keep current password"
+                  value={accountForm.password}
+                  onChange={(e) => setAccountForm({ ...accountForm, password: e.target.value })}
+                />
+              </div>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setAccountModal(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" disabled={savingAccount}>
+                  {savingAccount ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

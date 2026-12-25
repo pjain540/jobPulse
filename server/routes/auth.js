@@ -66,4 +66,44 @@ router.get('/me', requireAuth, (req, res) => {
   res.json({ user: req.user });
 });
 
+// PUT /api/auth/me - update account name, email, or password
+router.put('/me', requireAuth, async (req, res) => {
+  try {
+    const { name, email, password } = req.body || {};
+    const updates = {};
+
+    if (name && String(name).trim()) {
+      updates.name = String(name).trim();
+    }
+
+    if (email && String(email).trim()) {
+      const cleanEmail = String(email).trim().toLowerCase();
+      if (cleanEmail !== req.user.email) {
+        const exists = await User.findOne({ email: cleanEmail, _id: { $ne: req.user._id } });
+        if (exists) {
+          return res.status(409).json({ error: 'Another account already uses this email' });
+        }
+        updates.email = cleanEmail;
+      }
+    }
+
+    if (password && String(password).trim()) {
+      if (String(password).length < 6) {
+        return res.status(400).json({ error: 'New password must be at least 6 characters' });
+      }
+      updates.passwordHash = hashPassword(String(password));
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      req.user._id,
+      { $set: updates },
+      { new: true }
+    ).select('-passwordHash');
+
+    res.json({ user: updated });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;
